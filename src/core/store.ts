@@ -23,6 +23,8 @@ export class PluginStore {
       : [];
     settings.oauthRedirectPort = clampInt(settings.oauthRedirectPort, 1024, 65535, 42813);
     settings.autoSyncIntervalMinutes = clampInt(settings.autoSyncIntervalMinutes, 0, 1440, 5);
+    settings.oauthClientSecret =
+      typeof settings.oauthClientSecret === "string" ? settings.oauthClientSecret.trim() : "";
     settings.requiredTag = normalizeHashtag(settings.requiredTag);
     settings.defaultReminderMinutes = clampInt(settings.defaultReminderMinutes, 0, 10080, 30);
     settings.defaultDurationMinutes = clampInt(settings.defaultDurationMinutes, 1, 1440, 30);

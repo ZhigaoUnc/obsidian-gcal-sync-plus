@@ -9,7 +9,7 @@ on:
       tag:
         description: "Release tag (must match manifest.json version)"
         required: true
-        default: "1.0.0"
+        default: "1.0.1"
 
 permissions:
   contents: write

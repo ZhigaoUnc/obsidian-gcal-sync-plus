@@ -11,8 +11,8 @@ A fast, incremental, two-way sync between dashed Obsidian tasks and Google Calen
 
 | Area | Old plugin | This plugin |
 | --- | --- | --- |
-| OAuth | Embedded client ID + client secret, plus a Netlify token proxy | User-owned public OAuth Client ID, authorization code + PKCE, direct token exchange with Google. No secret, no proxy, no hardcoded credentials. |
-| Token storage | Fake local encryption keyed from the vault path | Obsidian `app.secretStorage` when available, with a clearly labelled fallback for older versions/platforms. Tokens are never logged. |
+| OAuth | Embedded client ID + client secret, plus a Netlify token proxy | User-owned OAuth Client ID + Client Secret, authorization code + PKCE, direct token exchange with Google. No embedded credentials and no proxy. |
+| Token storage | Fake local encryption keyed from the vault path | Obsidian `app.secretStorage` when available, with a clearly labelled fallback for older versions/platforms. Tokens are never logged. The user-supplied client secret stays in this vault's plugin data and is only sent to Google's token endpoint. |
 | Task indexing | Full-vault parse with artificial delays, repeated on every task | Incremental per-file index with debounced `modify`, `create`, `delete` and `rename` handling. Initial load is batched and yields to the UI. |
 | Calendar traffic | Full event scan per task | Incremental pull using `privateExtendedProperty=isObsidianTask=true` and `updatedMin` with a 2-minute overlap, plus a full reconcile on startup, daily, and on demand. |
 | Concurrency | Per-task locks with races/waits | One serialized sync engine, bounded API concurrency (default 4), retries honoring `Retry-After`, and a token refresh that de-duplicates concurrent refreshes. |
@@ -56,7 +56,7 @@ To try it directly in a vault, copy the build output as above or symlink the pro
 
 ## Google Cloud / OAuth setup
 
-You need your own Google OAuth Client ID. The plugin does not ship one and does not need a client secret.
+You need your own Google OAuth client. The plugin ships no credentials. Google's token endpoint currently requires the client secret for Desktop app clients even when PKCE is used, so enter both values from your own Google Cloud client.
 
 1. Open [Google Cloud Console](https://console.cloud.google.com/) and create or select a project.
 2. Enable **Google Calendar API** under *APIs & Services → Library*.
@@ -65,7 +65,7 @@ You need your own Google OAuth Client ID. The plugin does not ship one and does 
 5. Choose **Desktop app**.
 6. Add this authorized redirect URI (the port is configurable in plugin settings):
    `http://127.0.0.1:42813/oauth/callback`
-7. Copy the **Client ID** into the plugin settings. Leave the client secret field in Google Console unused.
+7. Copy the **Client ID** and **Client Secret** into the plugin settings. The secret is stored locally in this vault's plugin data and sent only to Google's token endpoint.
 
 Then click **Connect** in the plugin settings (or the ribbon/status-bar item). On desktop, Obsidian opens the browser and catches the callback on `127.0.0.1` using a temporary local HTTP server. On mobile, or if the callback cannot be received, use **Paste callback URL** and paste the final `http://127.0.0.1:42813/oauth/callback?code=...&state=...` URL after approving access.
 
@@ -110,7 +110,8 @@ Example:
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| OAuth Client ID | empty | Public client ID from Google Cloud Console. |
+| OAuth Client ID | empty | Client ID from Google Cloud Console. |
+| OAuth Client Secret | empty | Client secret from Google Cloud Console. Required by Google for Desktop app token exchanges, even with PKCE. Stored locally in plugin data. |
 | Local callback port | `42813` | Loopback port for the desktop OAuth callback. Must match the redirect URI in Google Cloud. |
 | Enable sync | on | Master switch. Turning it off stops local-to-remote and remote-to-local syncing. |
 | Automatic sync interval | `5` min | Periodic incremental pull/push and retry. `0` disables the timer; local edits still sync immediately after the first reconcile. |
@@ -151,8 +152,8 @@ Example:
 
 ## Security and privacy
 
-- No hardcoded OAuth client ID/secret and no third-party token broker. Requests go to `accounts.google.com` and `googleapis.com` only.
-- PKCE (`S256`) authorization code flow; the client secret is not used or stored.
+- No hardcoded OAuth client credentials and no third-party token broker. Requests go to `accounts.google.com` and `googleapis.com` only.
+- PKCE (`S256`) authorization code flow. Google currently requires the user-supplied client secret at its token endpoint for Desktop app clients; it is kept in this vault's plugin data (`data.json`) and sent only to Google's token endpoint. Do not commit `data.json` to git.
 - Refresh/access tokens are stored through Obsidian `app.secretStorage` when the API exists (`gcal-sync-plus-tokens`). On older Obsidian builds without `secretStorage`, tokens fall back to the plugin's `data.json`; enable Obsidian Sync/OS disk encryption accordingly. Clearing tokens sets the secret to an empty string.
 - The OAuth callback server binds only to `127.0.0.1`, checks the `state` parameter, and closes after a single callback or a 5-minute timeout.
 - `Disconnect` revokes the refresh token at Google and clears local tokens.

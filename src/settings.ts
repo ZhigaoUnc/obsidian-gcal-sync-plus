@@ -39,7 +39,7 @@ export class GoogleCalendarSyncPlusSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("OAuth Client ID")
-      .setDesc("Public client ID from Google Cloud Console. No client secret is stored or embedded by this plugin.")
+      .setDesc("Client ID from Google Cloud Console.")
       .addText((text) => {
         text
           .setPlaceholder("xxxxx.apps.googleusercontent.com")
@@ -48,6 +48,25 @@ export class GoogleCalendarSyncPlusSettingTab extends PluginSettingTab {
             settings.oauthClientId = value.trim();
             await plugin.saveSettings();
           });
+        text.inputEl.style.width = "100%";
+      });
+
+    new Setting(containerEl)
+      .setName("OAuth Client Secret")
+      .setDesc(
+        "Google's token endpoint currently requires this for Desktop app clients, even with PKCE. " +
+          "Stored only in this vault's plugin data and sent only to Google's token endpoint."
+      )
+      .addText((text) => {
+        text
+          .setPlaceholder("GOCSPX-...")
+          .setValue(settings.oauthClientSecret)
+          .onChange(async (value) => {
+            settings.oauthClientSecret = value.trim();
+            await plugin.saveSettings();
+          });
+        text.inputEl.type = "password";
+        text.inputEl.autocomplete = "off";
         text.inputEl.style.width = "100%";
       });
 
@@ -102,14 +121,14 @@ export class GoogleCalendarSyncPlusSettingTab extends PluginSettingTab {
     );
 
     const help = containerEl.createEl("details", { cls: "gcal-sync-plus-help" });
-    help.createEl("summary", { text: "How to create your OAuth Client ID" });
+    help.createEl("summary", { text: "How to create your Google OAuth client" });
     const ol = help.createEl("ol");
     const items = [
       "Open Google Cloud Console and create or select a project.",
       "Enable the Google Calendar API.",
       "Go to Credentials → Create credentials → OAuth client ID.",
       "Choose Desktop app, then add the redirect URI shown above.",
-      "Copy the Client ID into the field above (a client secret is not needed with PKCE).",
+      "Copy the Client ID and Client Secret into the fields above. Google currently requires the client secret for Desktop app token exchanges, even with PKCE.",
       "If the app is in Testing mode, add your Google account as a test user.",
     ];
     for (const item of items) ol.createEl("li", { text: item });

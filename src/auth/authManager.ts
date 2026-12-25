@@ -112,6 +112,7 @@ export class AuthManager {
   async connect(options: { manual?: boolean } = {}): Promise<void> {
     if (this.connecting) throw new Error("Authentication is already in progress.");
     const clientId = this.host.settings.oauthClientId.trim();
+    const clientSecret = this.host.settings.oauthClientSecret.trim();
     if (!clientId) {
       throw new Error("Set your Google OAuth Client ID in the plugin settings first.");
     }
@@ -136,13 +137,19 @@ export class AuthManager {
       const authUrl = `${AUTH_ENDPOINT}?${params.toString()}`;
 
       if (options.manual || Platform.isMobile) {
-        await this.runManualFlow(authUrl, clientId, state, verifier, redirectUri);
+        await this.runManualFlow(authUrl, clientId, clientSecret, state, verifier, redirectUri);
       } else {
         const callback = await this.runLoopbackFlow(authUrl, redirectUri);
         if (callback.state !== state) {
           throw new Error("OAuth state mismatch. Please try connecting again.");
         }
-        await this.finishAuthorization(callback.code, clientId, verifier, redirectUri);
+        await this.finishAuthorization(
+          callback.code,
+          clientId,
+          clientSecret,
+          verifier,
+          redirectUri
+        );
       }
     } catch (error) {
       if (this.host.getPendingAuth()) {
@@ -158,10 +165,11 @@ export class AuthManager {
   private async finishAuthorization(
     code: string,
     clientId: string,
+    clientSecret: string,
     verifier: string,
     redirectUri: string
   ): Promise<void> {
-    const tokens = await this.exchangeCode(code, clientId, verifier, redirectUri);
+    const tokens = await this.exchangeCode(code, clientId, clientSecret, verifier, redirectUri);
     await this.persistTokens(tokens);
     this.host.setPendingAuth(undefined);
     this.host.scheduleSave();
@@ -173,16 +181,19 @@ export class AuthManager {
   private async exchangeCode(
     code: string,
     clientId: string,
+    clientSecret: string,
     verifier: string,
     redirectUri: string
   ): Promise<StoredTokens> {
-    const body = new URLSearchParams({
+    const params = new URLSearchParams({
       code,
       client_id: clientId,
       redirect_uri: redirectUri,
       grant_type: "authorization_code",
       code_verifier: verifier,
-    }).toString();
+    });
+    if (clientSecret) params.set("client_secret", clientSecret);
+    const body = params.toString();
 
     let response;
     try {
@@ -205,6 +216,11 @@ export class AuthManager {
     }
     if (response.status >= 400 || !json?.access_token) {
       const description = json?.error_description || json?.error || Logger.safeBody(response.text);
+      if (/client_secret/i.test(String(description))) {
+        throw new Error(
+          "Google requires your OAuth Client Secret. Paste it into Settings → Google Calendar Sync Plus → OAuth Client Secret, then connect again."
+        );
+      }
       throw new Error(`Google token exchange failed (${response.status}): ${description}`);
     }
     if (!json.refresh_token) {
@@ -225,6 +241,7 @@ export class AuthManager {
   private async runManualFlow(
     authUrl: string,
     clientId: string,
+    clientSecret: string,
     state: string,
     verifier: string,
     redirectUri: string
@@ -249,7 +266,13 @@ export class AuthManager {
         if (!callback.state || callback.state !== state) {
           throw new Error("The state parameter does not match this authorization request.");
         }
-        await this.finishAuthorization(callback.code, clientId, verifier, redirectUri);
+        await this.finishAuthorization(
+          callback.code,
+          clientId,
+          clientSecret,
+          verifier,
+          redirectUri
+        );
       });
       this.activeModal = modal;
       modal.onClosed = () => {
@@ -412,11 +435,14 @@ export class AuthManager {
     const clientId = this.host.settings.oauthClientId.trim();
     if (!clientId) throw new Error("Google OAuth Client ID is missing.");
 
-    const body = new URLSearchParams({
+    const clientSecret = this.host.settings.oauthClientSecret.trim();
+    const params = new URLSearchParams({
       client_id: clientId,
       refresh_token: current.refresh_token,
       grant_type: "refresh_token",
-    }).toString();
+    });
+    if (clientSecret) params.set("client_secret", clientSecret);
+    const body = params.toString();
 
     let response;
     try {
@@ -444,9 +470,14 @@ export class AuthManager {
         this.host.onAuthenticationChanged();
         throw new Error("Google authorization expired. Please reconnect in plugin settings.");
       }
-      throw new Error(
-        `Token refresh failed (${response.status}): ${json?.error_description || json?.error || Logger.safeBody(response.text)}`
-      );
+      const description =
+        json?.error_description || json?.error || Logger.safeBody(response.text);
+      if (/client_secret/i.test(String(description))) {
+        throw new Error(
+          "Google requires your OAuth Client Secret to refresh tokens. Add it in plugin settings and reconnect."
+        );
+      }
+      throw new Error(`Token refresh failed (${response.status}): ${description}`);
     }
 
     const next: StoredTokens = {

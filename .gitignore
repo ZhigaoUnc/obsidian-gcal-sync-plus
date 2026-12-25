@@ -6,3 +6,4 @@ tests/*.js
 *.log
 .env
 .env.*
+data.json

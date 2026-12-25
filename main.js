@@ -64,6 +64,7 @@ var Logger = class {
 // src/types.ts
 var DEFAULT_SETTINGS = {
   oauthClientId: "",
+  oauthClientSecret: "",
   oauthRedirectPort: 42813,
   syncEnabled: true,
   autoSyncIntervalMinutes: 5,
@@ -132,6 +133,7 @@ var PluginStore = class {
     settings.includeFolders = Array.isArray(settings.includeFolders) ? settings.includeFolders.map(String).map((s) => s.trim()).filter(Boolean) : [];
     settings.oauthRedirectPort = clampInt(settings.oauthRedirectPort, 1024, 65535, 42813);
     settings.autoSyncIntervalMinutes = clampInt(settings.autoSyncIntervalMinutes, 0, 1440, 5);
+    settings.oauthClientSecret = typeof settings.oauthClientSecret === "string" ? settings.oauthClientSecret.trim() : "";
     settings.requiredTag = normalizeHashtag(settings.requiredTag);
     settings.defaultReminderMinutes = clampInt(settings.defaultReminderMinutes, 0, 10080, 30);
     settings.defaultDurationMinutes = clampInt(settings.defaultDurationMinutes, 1, 1440, 30);
@@ -596,6 +598,7 @@ var AuthManager = class {
     if (this.connecting)
       throw new Error("Authentication is already in progress.");
     const clientId = this.host.settings.oauthClientId.trim();
+    const clientSecret = this.host.settings.oauthClientSecret.trim();
     if (!clientId) {
       throw new Error("Set your Google OAuth Client ID in the plugin settings first.");
     }
@@ -618,13 +621,19 @@ var AuthManager = class {
       });
       const authUrl = `${AUTH_ENDPOINT}?${params.toString()}`;
       if (options.manual || import_obsidian2.Platform.isMobile) {
-        await this.runManualFlow(authUrl, clientId, state, verifier, redirectUri);
+        await this.runManualFlow(authUrl, clientId, clientSecret, state, verifier, redirectUri);
       } else {
         const callback = await this.runLoopbackFlow(authUrl, redirectUri);
         if (callback.state !== state) {
           throw new Error("OAuth state mismatch. Please try connecting again.");
         }
-        await this.finishAuthorization(callback.code, clientId, verifier, redirectUri);
+        await this.finishAuthorization(
+          callback.code,
+          clientId,
+          clientSecret,
+          verifier,
+          redirectUri
+        );
       }
     } catch (error) {
       if (this.host.getPendingAuth()) {
@@ -636,8 +645,8 @@ var AuthManager = class {
       this.connecting = false;
     }
   }
-  async finishAuthorization(code, clientId, verifier, redirectUri) {
-    const tokens = await this.exchangeCode(code, clientId, verifier, redirectUri);
+  async finishAuthorization(code, clientId, clientSecret, verifier, redirectUri) {
+    const tokens = await this.exchangeCode(code, clientId, clientSecret, verifier, redirectUri);
     await this.persistTokens(tokens);
     this.host.setPendingAuth(void 0);
     this.host.scheduleSave();
@@ -645,14 +654,17 @@ var AuthManager = class {
     this.host.onAuthenticationChanged();
     this.host.onAuthenticated();
   }
-  async exchangeCode(code, clientId, verifier, redirectUri) {
-    const body = new URLSearchParams({
+  async exchangeCode(code, clientId, clientSecret, verifier, redirectUri) {
+    const params = new URLSearchParams({
       code,
       client_id: clientId,
       redirect_uri: redirectUri,
       grant_type: "authorization_code",
       code_verifier: verifier
-    }).toString();
+    });
+    if (clientSecret)
+      params.set("client_secret", clientSecret);
+    const body = params.toString();
     let response;
     try {
       response = await (0, import_obsidian2.requestUrl)({
@@ -672,6 +684,11 @@ var AuthManager = class {
     }
     if (response.status >= 400 || !(json == null ? void 0 : json.access_token)) {
       const description = (json == null ? void 0 : json.error_description) || (json == null ? void 0 : json.error) || Logger.safeBody(response.text);
+      if (/client_secret/i.test(String(description))) {
+        throw new Error(
+          "Google requires your OAuth Client Secret. Paste it into Settings \u2192 Google Calendar Sync Plus \u2192 OAuth Client Secret, then connect again."
+        );
+      }
       throw new Error(`Google token exchange failed (${response.status}): ${description}`);
     }
     if (!json.refresh_token) {
@@ -688,7 +705,7 @@ var AuthManager = class {
       obtained_at: Date.now()
     };
   }
-  async runManualFlow(authUrl, clientId, state, verifier, redirectUri) {
+  async runManualFlow(authUrl, clientId, clientSecret, state, verifier, redirectUri) {
     const pending = {
       state,
       verifier,
@@ -710,7 +727,13 @@ var AuthManager = class {
         if (!callback.state || callback.state !== state) {
           throw new Error("The state parameter does not match this authorization request.");
         }
-        await this.finishAuthorization(callback.code, clientId, verifier, redirectUri);
+        await this.finishAuthorization(
+          callback.code,
+          clientId,
+          clientSecret,
+          verifier,
+          redirectUri
+        );
       });
       this.activeModal = modal;
       modal.onClosed = () => {
@@ -854,11 +877,15 @@ var AuthManager = class {
     const clientId = this.host.settings.oauthClientId.trim();
     if (!clientId)
       throw new Error("Google OAuth Client ID is missing.");
-    const body = new URLSearchParams({
+    const clientSecret = this.host.settings.oauthClientSecret.trim();
+    const params = new URLSearchParams({
       client_id: clientId,
       refresh_token: current.refresh_token,
       grant_type: "refresh_token"
-    }).toString();
+    });
+    if (clientSecret)
+      params.set("client_secret", clientSecret);
+    const body = params.toString();
     let response;
     try {
       response = await (0, import_obsidian2.requestUrl)({
@@ -883,9 +910,13 @@ var AuthManager = class {
         this.host.onAuthenticationChanged();
         throw new Error("Google authorization expired. Please reconnect in plugin settings.");
       }
-      throw new Error(
-        `Token refresh failed (${response.status}): ${(json == null ? void 0 : json.error_description) || (json == null ? void 0 : json.error) || Logger.safeBody(response.text)}`
-      );
+      const description = (json == null ? void 0 : json.error_description) || (json == null ? void 0 : json.error) || Logger.safeBody(response.text);
+      if (/client_secret/i.test(String(description))) {
+        throw new Error(
+          "Google requires your OAuth Client Secret to refresh tokens. Add it in plugin settings and reconnect."
+        );
+      }
+      throw new Error(`Token refresh failed (${response.status}): ${description}`);
     }
     const next = {
       access_token: json.access_token,
@@ -2723,11 +2754,22 @@ var GoogleCalendarSyncPlusSettingTab = class extends import_obsidian4.PluginSett
         new import_obsidian4.Notice("Callback URL copied.");
       })
     );
-    new import_obsidian4.Setting(containerEl).setName("OAuth Client ID").setDesc("Public client ID from Google Cloud Console. No client secret is stored or embedded by this plugin.").addText((text) => {
+    new import_obsidian4.Setting(containerEl).setName("OAuth Client ID").setDesc("Client ID from Google Cloud Console.").addText((text) => {
       text.setPlaceholder("xxxxx.apps.googleusercontent.com").setValue(settings.oauthClientId).onChange(async (value) => {
         settings.oauthClientId = value.trim();
         await plugin.saveSettings();
       });
+      text.inputEl.style.width = "100%";
+    });
+    new import_obsidian4.Setting(containerEl).setName("OAuth Client Secret").setDesc(
+      "Google's token endpoint currently requires this for Desktop app clients, even with PKCE. Stored only in this vault's plugin data and sent only to Google's token endpoint."
+    ).addText((text) => {
+      text.setPlaceholder("GOCSPX-...").setValue(settings.oauthClientSecret).onChange(async (value) => {
+        settings.oauthClientSecret = value.trim();
+        await plugin.saveSettings();
+      });
+      text.inputEl.type = "password";
+      text.inputEl.autocomplete = "off";
       text.inputEl.style.width = "100%";
     });
     new import_obsidian4.Setting(containerEl).setName("Local callback port").setDesc("Port used for the desktop OAuth callback (default 42813). Must match the redirect URI above.").addText((text) => {
@@ -2767,14 +2809,14 @@ var GoogleCalendarSyncPlusSettingTab = class extends import_obsidian4.PluginSett
       })
     );
     const help = containerEl.createEl("details", { cls: "gcal-sync-plus-help" });
-    help.createEl("summary", { text: "How to create your OAuth Client ID" });
+    help.createEl("summary", { text: "How to create your Google OAuth client" });
     const ol = help.createEl("ol");
     const items = [
       "Open Google Cloud Console and create or select a project.",
       "Enable the Google Calendar API.",
       "Go to Credentials \u2192 Create credentials \u2192 OAuth client ID.",
       "Choose Desktop app, then add the redirect URI shown above.",
-      "Copy the Client ID into the field above (a client secret is not needed with PKCE).",
+      "Copy the Client ID and Client Secret into the fields above. Google currently requires the client secret for Desktop app token exchanges, even with PKCE.",
       "If the app is in Testing mode, add your Google account as a test user."
     ];
     for (const item of items)

@@ -73,6 +73,8 @@ export interface SyncState {
 
 export interface Settings {
   oauthClientId: string;
+  /** Optional client secret supplied by the user when Google requires it for token exchange. */
+  oauthClientSecret: string;
   oauthRedirectPort: number;
   syncEnabled: boolean;
   autoSyncIntervalMinutes: number;
@@ -101,6 +103,7 @@ export interface PluginData {
 
 export const DEFAULT_SETTINGS: Settings = {
   oauthClientId: "",
+  oauthClientSecret: "",
   oauthRedirectPort: 42813,
   syncEnabled: true,
   autoSyncIntervalMinutes: 5,
