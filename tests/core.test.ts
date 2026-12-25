@@ -104,6 +104,73 @@ test("parses completed tasks with completion date", () => {
   assert.equal(task.title, "Done");
 });
 
+test("parses Dataview inline-field due dates and preserves other fields", () => {
+  const task = parseTaskLine(
+    "- [ ] Pay rent [due:: 2026-07-06] [priority:: high] #work [repeat:: every month]",
+    "a.md",
+    0
+  )!;
+  assert.equal(task.format, "dataview");
+  assert.equal(task.title, "Pay rent");
+  assert.equal(task.date, "2026-07-06");
+  assert.deepEqual(task.tags, ["#work"]);
+  assert.match(task.extra, /\[priority:: high\]/);
+  assert.match(task.extra, /\[repeat:: every month\]/);
+  assert.equal(isTaskSyncable(task, "#work"), true);
+  assert.equal(isTaskSyncable(task, "#gcal"), false);
+
+  const paren = parseTaskLine("- [ ] Parenthesized (due:: 2026-07-07)", "a.md", 1)!;
+  assert.equal(paren.format, "dataview");
+  assert.equal(paren.title, "Parenthesized");
+  assert.equal(paren.date, "2026-07-07");
+
+  const mixed = parseTaskLine(
+    "- [ ] Mixed [due:: 2026-07-08] ⏰ 09:30 ➡️ 10:15 🔔 15m #gcal",
+    "a.md",
+    2
+  )!;
+  assert.equal(mixed.date, "2026-07-08");
+  assert.equal(mixed.time, "09:30");
+  assert.equal(mixed.endTime, "10:15");
+  assert.equal(mixed.reminder, 15);
+});
+
+test("rewrites Dataview tasks using the due field and keeps metadata", () => {
+  const task = parseTaskLine(
+    "- [ ] Pay rent [due:: 2026-07-06] [priority:: high] #gcal <!-- task-id: dvtaskid1234567 -->",
+    "a.md",
+    0
+  )!;
+  const next = applySnapshotToTask(
+    task,
+    { title: "Pay rent now", date: "2026-07-09", reminder: 30 },
+    30
+  );
+  const line = serializeTask(next);
+  assert.equal(
+    line,
+    "- [ ] Pay rent now [due:: 2026-07-09] [priority:: high] #gcal <!-- task-id: dvtaskid1234567 -->"
+  );
+  const reparsed = parseTaskLine(line, "a.md", 0)!;
+  assert.equal(reparsed.format, "dataview");
+  assert.equal(reparsed.title, "Pay rent now");
+  assert.equal(reparsed.date, "2026-07-09");
+  assert.deepEqual(reparsed.tags, ["#gcal"]);
+});
+
+test("auto-assigns IDs to dated Dataview tasks", () => {
+  let counter = 0;
+  const input = [
+    "- [ ] Dated [due:: 2026-07-06] #gcal",
+    "- [ ] Undated [priority:: high] #gcal",
+  ].join("\n");
+  const result = ensureTaskIds(input, "a.md", () => `dvid000000000000${++counter}`, "#gcal");
+  assert.equal(result.addedIds.length, 1);
+  const lines = result.content.split("\n");
+  assert.ok(lines[0].endsWith("<!-- task-id: dvid0000000000001 -->"));
+  assert.ok(!lines[1].includes("task-id"));
+});
+
 test("supports product builder markers in extra metadata", () => {
   const task = parseTaskLine("- [ ] Ship 📅 2026-12-25 🛫 2026-12-20 ⏳ 2026-12-24 🔁 every week ⏫ #ship", "a.md", 0);
   assert.ok(task);

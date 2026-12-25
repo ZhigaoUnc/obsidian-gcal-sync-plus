@@ -75,11 +75,15 @@ The plugin requests only `https://www.googleapis.com/auth/calendar.events`.
 
 ## Task syntax
 
-The task syntax is compatible with the old plugin and the Obsidian Tasks plugin:
+The task syntax is compatible with the old plugin and the Obsidian Tasks plugin (both emoji and Dataview inline-field formats):
 
 ```markdown
 - [ ] Title 📅 YYYY-MM-DD ⏰ HH:MM ➡️ HH:MM 🔔 30m <!-- task-id: 16chars -->
+- [ ] Title [due:: YYYY-MM-DD] #gcal <!-- task-id: 16chars -->
+- [ ] Title (due:: YYYY-MM-DD) #gcal <!-- task-id: 16chars -->
 ```
+
+- Dataview format: `[due:: YYYY-MM-DD]` or `(due:: YYYY-MM-DD)` is treated like `📅 YYYY-MM-DD`. Other Dataview fields (`[priority:: high]`, `[scheduled:: ...]`, `[completion:: ...]`, `[repeat:: ...]`, etc.) are preserved when a line is rewritten. Dataview lines with `⏰`, `➡️` or `🔔` emoji still support timed events and custom reminders.
 
 - `-`, `*`, `+` bullets and nested indentation are supported.
 - `📅 YYYY-MM-DD` is required. Tasks without a valid date are left untouched.

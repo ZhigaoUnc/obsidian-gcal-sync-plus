@@ -24,6 +24,8 @@ export interface TaskLink {
 export interface Task {
   id: string;
   hasId: boolean;
+  /** Date marker format found on the line: Obsidian Tasks emoji or Dataview inline field. */
+  format: "emoji" | "dataview";
   filePath: string;
   lineNumber: number;
   rawLine: string;

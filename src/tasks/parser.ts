@@ -6,6 +6,10 @@ const TASK_LINE_RE = /^(\s*)([-*+])\s+\[([ xX])\]\s+(.*)$/;
 const ID_SINGLE_RE = /<!--\s*task-id:\s*([a-z0-9]{6,32})\s*-->/i;
 const ID_GLOBAL_RE = /<!--\s*task-id:\s*[a-z0-9]{6,32}\s*-->/gi;
 const DATE_RE = /📅\uFE0F?\s*(\d{4}-\d{2}-\d{2})/;
+const DATAVIEW_DUE_RE =
+  /(?:\[\s*due::\s*(\d{4}-\d{2}-\d{2})\s*\]|\(\s*due::\s*(\d{4}-\d{2}-\d{2})\s*\))/i;
+const DATAVIEW_DUE_GLOBAL_RE =
+  /(?:\[\s*due::\s*(\d{4}-\d{2}-\d{2})\s*\]|\(\s*due::\s*(\d{4}-\d{2}-\d{2})\s*\))/gi;
 const TIME_RE = /⏰\uFE0F?\s*(\d{1,2}:\d{2})/;
 const END_TIME_RE = /➡\uFE0F?\s*(\d{1,2}:\d{2})/;
 const REMINDER_RE = /🔔\uFE0F?\s*(\d+)\s*([mhd])/i;
@@ -20,6 +24,8 @@ const EXTRA_PATTERNS: RegExp[] = [
   /➕\uFE0F?\s*\S+/gu,
   /⏩\uFE0F?\s*\S+/gu,
   /[⏫🔼🔽🔺⏬]/gu,
+  /\[\s*[A-Za-z][\w-]*::[^\]\n]*\]/gu,
+  /\(\s*[A-Za-z][\w-]*::[^\)\n]*\)/gu,
 ];
 
 export function parseTaskLine(rawLine: string, filePath: string, lineNumber: number): Task | null {
@@ -42,10 +48,18 @@ export function parseTaskLine(rawLine: string, filePath: string, lineNumber: num
   }
 
   let date: string | undefined;
-  const dateMatch = body.match(DATE_RE);
-  if (dateMatch) {
-    date = dateMatch[1];
-    body = body.replace(/📅\uFE0F?\s*\d{4}-\d{2}-\d{2}/g, " ");
+  let format: Task["format"] = "emoji";
+  const dataviewDueMatch = body.match(DATAVIEW_DUE_RE);
+  if (dataviewDueMatch) {
+    format = "dataview";
+    date = dataviewDueMatch[1] || dataviewDueMatch[2];
+    body = body.replace(DATAVIEW_DUE_GLOBAL_RE, " ");
+  } else {
+    const dateMatch = body.match(DATE_RE);
+    if (dateMatch) {
+      date = dateMatch[1];
+      body = body.replace(/📅\uFE0F?\s*\d{4}-\d{2}-\d{2}/g, " ");
+    }
   }
 
   let time: string | undefined;
@@ -86,6 +100,7 @@ export function parseTaskLine(rawLine: string, filePath: string, lineNumber: num
   return {
     id,
     hasId: !!id,
+    format,
     filePath,
     lineNumber,
     rawLine,
@@ -239,7 +254,9 @@ export function applySnapshotToTask(
 export function serializeTask(task: Task): string {
   const checkbox = `${task.indent}${task.bullet} [${task.completed ? "x" : " "}] `;
   const parts: string[] = [checkbox + task.title.trim()];
-  if (task.date) parts.push(`📅 ${task.date}`);
+  if (task.date) {
+    parts.push(task.format === "dataview" ? `[due:: ${task.date}]` : `📅 ${task.date}`);
+  }
   if (task.time) parts.push(`⏰ ${task.time}`);
   if (task.endTime) parts.push(`➡️ ${task.endTime}`);
   if (task.reminder !== undefined) parts.push(`🔔 ${formatReminder(task.reminder)}`);
