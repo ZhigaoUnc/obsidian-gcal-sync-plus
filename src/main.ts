@@ -8,7 +8,7 @@ import { TaskIndexer } from "./tasks/indexer";
 import { SyncEngine } from "./sync/engine";
 import { isTaskSyncable } from "./tasks/parser";
 import { GoogleCalendarSyncPlusSettingTab, copyText } from "./settings";
-import { taskIdHidingExtension } from "./ui/taskIdExtension";
+import { setTaskIdHidingEnabled, taskIdHidingExtension } from "./ui/taskIdExtension";
 import { ConfirmModal } from "./ui/modals";
 import { generateTaskId } from "./utils/ids";
 import { normalizeHashtag } from "./utils/tags";
@@ -72,6 +72,7 @@ export default class GoogleCalendarSyncPlusPlugin extends Plugin {
     );
 
     this.registerVaultEvents();
+    setTaskIdHidingEnabled(this.settings.hideTaskIds);
     this.registerEditorExtension([taskIdHidingExtension()]);
 
     this.statusBarEl = this.addStatusBarItem();

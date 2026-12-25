@@ -87,6 +87,8 @@ export interface Settings {
   conflictPolicy: "local" | "remote";
   recreateMissingEvents: boolean;
   autoAssignTaskIds: boolean;
+  /** Visually hide inline `<!-- task-id: ... -->` comments in the editor. */
+  hideTaskIds: boolean;
   concurrency: number;
   debugLogging: boolean;
 }
@@ -115,6 +117,7 @@ export const DEFAULT_SETTINGS: Settings = {
   conflictPolicy: "local",
   recreateMissingEvents: false,
   autoAssignTaskIds: true,
+  hideTaskIds: true,
   concurrency: 4,
   debugLogging: false,
 };

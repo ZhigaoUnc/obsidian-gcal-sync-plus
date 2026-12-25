@@ -26,6 +26,7 @@ export class PluginStore {
     settings.oauthClientSecret =
       typeof settings.oauthClientSecret === "string" ? settings.oauthClientSecret.trim() : "";
     settings.requiredTag = normalizeHashtag(settings.requiredTag);
+    if (typeof settings.hideTaskIds !== "boolean") settings.hideTaskIds = true;
     settings.defaultReminderMinutes = clampInt(settings.defaultReminderMinutes, 0, 10080, 30);
     settings.defaultDurationMinutes = clampInt(settings.defaultDurationMinutes, 1, 1440, 30);
     settings.concurrency = clampInt(settings.concurrency, 1, 8, 4);

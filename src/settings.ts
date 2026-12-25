@@ -1,6 +1,7 @@
 import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import type GoogleCalendarSyncPlusPlugin from "./main";
 import { getRedirectUri } from "./auth/authManager";
+import { setTaskIdHidingEnabled } from "./ui/taskIdExtension";
 
 export class GoogleCalendarSyncPlusSettingTab extends PluginSettingTab {
   constructor(app: App, private readonly plugin: GoogleCalendarSyncPlusPlugin) {
@@ -265,6 +266,19 @@ export class GoogleCalendarSyncPlusSettingTab extends PluginSettingTab {
           settings.autoAssignTaskIds = value;
           await plugin.saveSettings();
           plugin.handleIdAssignmentChanged();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("Hide task IDs in editor")
+      .setDesc(
+        "Visually hides <!-- task-id: ... --> comments in the editor. IDs stay in the Markdown and continue to sync."
+      )
+      .addToggle((toggle) =>
+        toggle.setValue(settings.hideTaskIds).onChange(async (value) => {
+          settings.hideTaskIds = value;
+          setTaskIdHidingEnabled(value);
+          await plugin.saveSettings();
         })
       );
 

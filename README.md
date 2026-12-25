@@ -20,7 +20,7 @@ A fast, incremental, two-way sync between dashed Obsidian tasks and Google Calen
 | All-day events | `end.date === start.date` (invalid Google semantics) | Exclusive next-day `end.date`. Existing events from the old plugin are repaired automatically with one PATCH. |
 | Time zones | Offset computed from today's date (breaks across DST) | Offset computed for the task's own date and time. |
 | Timed tasks | Zero-length unless `➡️` was supplied | Configurable default duration; overnight end times roll to the next day. |
-| Task IDs | Rewrote many tasks and lost metadata in places | IDs only added to incomplete, dated tasks. Existing ID comments are respected and hidden with a lightweight viewport-only editor decoration. |
+| Task IDs | Rewrote many tasks and lost metadata in places | IDs only added to incomplete, dated tasks. Existing ID comments are respected and hidden with a lightweight viewport-only editor decoration (toggle in settings). |
 | Deletions | Incomplete cleanup, risky orphan repair | Task completion removes its event; remote deletion unlinks by default (optional recreate); orphan cleanup is an explicit, confirmed command. |
 
 ## Installation
@@ -89,7 +89,7 @@ The task syntax is compatible with the old plugin and the Obsidian Tasks plugin:
 - `🔔` accepts `m`, `h` or `d` (`🔔 30m`, `🔔 2h`, `🔔 1d`). `🔔 0m` explicitly disables reminders for that task. Without a marker, the default reminder setting is used. A default of `0` means no reminder.
 - Tasks-plugin metadata such as `#tags`, `🛫`, `⏳`, `🔁`, `🆔`, `⛔`, `➕`, `⏩` and priorities is preserved when a task line is rewritten.
 - Only incomplete, dated tasks that match the required hashtag (when set) get an ID comment. Completed tasks keep their existing ID so they can be cleaned up, and tasks inside code fences are ignored.
-- Task ID comments are hidden in the editor by a viewport-only CodeMirror decoration, without modifying the file. The underlying Markdown always keeps them.
+- Task ID comments are hidden in the editor by a viewport-only CodeMirror decoration, without modifying the file. The underlying Markdown always keeps them. Turn off **Hide task IDs in editor** in settings to make them visible again; changes apply immediately in open editors.
 
 Example:
 
@@ -123,6 +123,7 @@ Example:
 | Conflict policy | Local wins | Winner when the same field changed on both sides (`local` or `remote`). |
 | Recreate events deleted in Google Calendar | off | Off: a remote deletion unlinks the event and keeps the link metadata, to avoid immediately recreating it. On: recreate on the next sync. |
 | Auto-assign task IDs | on | Adds `<!-- task-id: ... -->` to incomplete tasks that match the sync filter. |
+| Hide task IDs in editor | on | Visually hides `<!-- task-id: ... -->` comments without changing the Markdown. Turn off to see the IDs in the editor. |
 | Parallel API requests | `4` | Bounded concurrency (1–8). |
 | Debug logging | off | Verbose console diagnostics. Tokens are never logged. |
 

@@ -1,6 +1,6 @@
 {
   "name": "obsidian-gcal-sync-plus",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Fast, incremental, two-way sync between Obsidian tasks and Google Calendar.",
   "main": "main.js",
   "scripts": {

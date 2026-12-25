@@ -1,7 +1,11 @@
-import { RangeSetBuilder } from "@codemirror/state";
+import { RangeSetBuilder, StateEffect } from "@codemirror/state";
 import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate, WidgetType } from "@codemirror/view";
 
 const ID_RE = / ?<!--\s*task-id:\s*[a-z0-9]{6,32}\s*-->/gi;
+
+let hideTaskIds = true;
+const activeViews = new Set<EditorView>();
+const visibilityEffect = StateEffect.define<boolean>();
 
 class HiddenTaskIdWidget extends WidgetType {
   eq(): boolean {
@@ -19,7 +23,8 @@ class HiddenTaskIdWidget extends WidgetType {
   }
 }
 
-function buildDecorations(view: EditorView): DecorationSet {
+function buildDecorations(view: EditorView, enabled: boolean): DecorationSet {
+  if (!enabled) return Decoration.none;
   const matches: Array<{ from: number; to: number }> = [];
   const seen = new Set<number>();
   for (const range of view.visibleRanges) {
@@ -52,23 +57,39 @@ function buildDecorations(view: EditorView): DecorationSet {
 class TaskIdHiderPlugin {
   decorations: DecorationSet;
 
-  constructor(view: EditorView) {
-    this.decorations = buildDecorations(view);
+  constructor(private readonly view: EditorView) {
+    activeViews.add(view);
+    this.decorations = buildDecorations(view, hideTaskIds);
   }
 
   update(update: ViewUpdate): void {
-    if (update.docChanged || update.viewportChanged) {
-      this.decorations = buildDecorations(update.view);
+    const visibilityChanged = update.transactions.some((tr) =>
+      tr.effects.some((effect) => effect.is(visibilityEffect))
+    );
+    if (update.docChanged || update.viewportChanged || visibilityChanged) {
+      this.decorations = buildDecorations(update.view, hideTaskIds);
     }
+  }
+
+  destroy(): void {
+    activeViews.delete(this.view);
   }
 }
 
 /**
- * Hides `<!-- task-id: ... -->` comments only in the visible editor ranges.
- * Decorations are recomputed only when text or viewport changes.
+ * Hides `<!-- task-id: ... -->` comments in visible editor ranges when enabled.
+ * Decorations are recomputed only when text, viewport, or the setting changes.
  */
 export function taskIdHidingExtension() {
   return ViewPlugin.fromClass(TaskIdHiderPlugin, {
     decorations: (plugin) => plugin.decorations,
   });
+}
+
+/** Updates open editors immediately when the hide-task-IDs setting changes. */
+export function setTaskIdHidingEnabled(enabled: boolean): void {
+  hideTaskIds = enabled;
+  for (const view of activeViews) {
+    view.dispatch({ effects: visibilityEffect.of(enabled) });
+  }
 }

@@ -76,6 +76,7 @@ var DEFAULT_SETTINGS = {
   conflictPolicy: "local",
   recreateMissingEvents: false,
   autoAssignTaskIds: true,
+  hideTaskIds: true,
   concurrency: 4,
   debugLogging: false
 };
@@ -135,6 +136,8 @@ var PluginStore = class {
     settings.autoSyncIntervalMinutes = clampInt(settings.autoSyncIntervalMinutes, 0, 1440, 5);
     settings.oauthClientSecret = typeof settings.oauthClientSecret === "string" ? settings.oauthClientSecret.trim() : "";
     settings.requiredTag = normalizeHashtag(settings.requiredTag);
+    if (typeof settings.hideTaskIds !== "boolean")
+      settings.hideTaskIds = true;
     settings.defaultReminderMinutes = clampInt(settings.defaultReminderMinutes, 0, 10080, 30);
     settings.defaultDurationMinutes = clampInt(settings.defaultDurationMinutes, 1, 1440, 30);
     settings.concurrency = clampInt(settings.concurrency, 1, 8, 4);
@@ -2726,6 +2729,91 @@ var SyncEngine = class {
 
 // src/settings.ts
 var import_obsidian4 = require("obsidian");
+
+// src/ui/taskIdExtension.ts
+var import_state = require("@codemirror/state");
+var import_view = require("@codemirror/view");
+var ID_RE = / ?<!--\s*task-id:\s*[a-z0-9]{6,32}\s*-->/gi;
+var hideTaskIds = true;
+var activeViews = /* @__PURE__ */ new Set();
+var visibilityEffect = import_state.StateEffect.define();
+var HiddenTaskIdWidget = class extends import_view.WidgetType {
+  eq() {
+    return true;
+  }
+  toDOM() {
+    const span = document.createElement("span");
+    span.className = "gcal-sync-plus-hidden-task-id";
+    return span;
+  }
+  ignoreEvent() {
+    return true;
+  }
+};
+function buildDecorations(view, enabled) {
+  if (!enabled)
+    return import_view.Decoration.none;
+  const matches = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const range of view.visibleRanges) {
+    let pos = range.from;
+    while (pos <= range.to) {
+      const line = view.state.doc.lineAt(pos);
+      ID_RE.lastIndex = 0;
+      let match;
+      while ((match = ID_RE.exec(line.text)) !== null) {
+        const from = line.from + match.index;
+        const to = from + match[0].length;
+        if (!seen.has(from)) {
+          seen.add(from);
+          matches.push({ from, to });
+        }
+      }
+      if (line.to >= range.to)
+        break;
+      pos = line.to + 1;
+    }
+  }
+  matches.sort((a, b) => a.from - b.from);
+  const builder = new import_state.RangeSetBuilder();
+  const deco = import_view.Decoration.replace({ widget: new HiddenTaskIdWidget() });
+  for (const match of matches) {
+    if (match.to > match.from)
+      builder.add(match.from, match.to, deco);
+  }
+  return builder.finish();
+}
+var TaskIdHiderPlugin = class {
+  constructor(view) {
+    this.view = view;
+    activeViews.add(view);
+    this.decorations = buildDecorations(view, hideTaskIds);
+  }
+  update(update) {
+    const visibilityChanged = update.transactions.some(
+      (tr) => tr.effects.some((effect) => effect.is(visibilityEffect))
+    );
+    if (update.docChanged || update.viewportChanged || visibilityChanged) {
+      this.decorations = buildDecorations(update.view, hideTaskIds);
+    }
+  }
+  destroy() {
+    activeViews.delete(this.view);
+  }
+};
+function taskIdHidingExtension() {
+  return import_view.ViewPlugin.fromClass(TaskIdHiderPlugin, {
+    decorations: (plugin) => plugin.decorations
+  });
+}
+function setTaskIdHidingEnabled(enabled) {
+  hideTaskIds = enabled;
+  for (const view of activeViews) {
+    view.dispatch({ effects: visibilityEffect.of(enabled) });
+  }
+}
+
+// src/settings.ts
 var GoogleCalendarSyncPlusSettingTab = class extends import_obsidian4.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
@@ -2905,6 +2993,15 @@ var GoogleCalendarSyncPlusSettingTab = class extends import_obsidian4.PluginSett
         plugin.handleIdAssignmentChanged();
       })
     );
+    new import_obsidian4.Setting(containerEl).setName("Hide task IDs in editor").setDesc(
+      "Visually hides <!-- task-id: ... --> comments in the editor. IDs stay in the Markdown and continue to sync."
+    ).addToggle(
+      (toggle) => toggle.setValue(settings.hideTaskIds).onChange(async (value) => {
+        settings.hideTaskIds = value;
+        setTaskIdHidingEnabled(value);
+        await plugin.saveSettings();
+      })
+    );
     new import_obsidian4.Setting(containerEl).setName("Parallel API requests").setDesc("Maximum concurrent Google Calendar operations (1\u20138).").addText((text) => {
       text.setValue(String(settings.concurrency)).onChange(async (value) => {
         const parsed = Number(value);
@@ -2959,70 +3056,6 @@ async function copyText(text) {
     document.execCommand("copy");
     document.body.removeChild(el);
   }
-}
-
-// src/ui/taskIdExtension.ts
-var import_state = require("@codemirror/state");
-var import_view = require("@codemirror/view");
-var ID_RE = / ?<!--\s*task-id:\s*[a-z0-9]{6,32}\s*-->/gi;
-var HiddenTaskIdWidget = class extends import_view.WidgetType {
-  eq() {
-    return true;
-  }
-  toDOM() {
-    const span = document.createElement("span");
-    span.className = "gcal-sync-plus-hidden-task-id";
-    return span;
-  }
-  ignoreEvent() {
-    return true;
-  }
-};
-function buildDecorations(view) {
-  const matches = [];
-  const seen = /* @__PURE__ */ new Set();
-  for (const range of view.visibleRanges) {
-    let pos = range.from;
-    while (pos <= range.to) {
-      const line = view.state.doc.lineAt(pos);
-      ID_RE.lastIndex = 0;
-      let match;
-      while ((match = ID_RE.exec(line.text)) !== null) {
-        const from = line.from + match.index;
-        const to = from + match[0].length;
-        if (!seen.has(from)) {
-          seen.add(from);
-          matches.push({ from, to });
-        }
-      }
-      if (line.to >= range.to)
-        break;
-      pos = line.to + 1;
-    }
-  }
-  matches.sort((a, b) => a.from - b.from);
-  const builder = new import_state.RangeSetBuilder();
-  const deco = import_view.Decoration.replace({ widget: new HiddenTaskIdWidget() });
-  for (const match of matches) {
-    if (match.to > match.from)
-      builder.add(match.from, match.to, deco);
-  }
-  return builder.finish();
-}
-var TaskIdHiderPlugin = class {
-  constructor(view) {
-    this.decorations = buildDecorations(view);
-  }
-  update(update) {
-    if (update.docChanged || update.viewportChanged) {
-      this.decorations = buildDecorations(update.view);
-    }
-  }
-};
-function taskIdHidingExtension() {
-  return import_view.ViewPlugin.fromClass(TaskIdHiderPlugin, {
-    decorations: (plugin) => plugin.decorations
-  });
 }
 
 // src/ui/modals.ts
@@ -3108,6 +3141,7 @@ var GoogleCalendarSyncPlusPlugin = class extends import_obsidian6.Plugin {
       this.indexer
     );
     this.registerVaultEvents();
+    setTaskIdHidingEnabled(this.settings.hideTaskIds);
     this.registerEditorExtension([taskIdHidingExtension()]);
     this.statusBarEl = this.addStatusBarItem();
     this.statusBarEl.addClass("gcal-sync-plus-status");
