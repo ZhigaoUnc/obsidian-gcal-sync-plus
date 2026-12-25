@@ -1,0 +1,82 @@
+/* Google Calendar Sync Plus */
+
+.gcal-sync-plus-status {
+  cursor: pointer;
+  user-select: none;
+}
+
+.gcal-sync-plus-status.is-connected {
+  color: var(--text-success);
+}
+
+.gcal-sync-plus-status.is-syncing {
+  color: var(--text-accent);
+}
+
+.gcal-sync-plus-status.is-error {
+  color: var(--text-error);
+}
+
+.workspace-ribbon .gcal-sync-plus-ribbon-icon.is-connected {
+  color: var(--text-success);
+}
+
+.workspace-ribbon .gcal-sync-plus-ribbon-icon.is-syncing {
+  color: var(--text-accent);
+  opacity: 1;
+}
+
+.workspace-ribbon .gcal-sync-plus-ribbon-icon.is-error {
+  color: var(--text-error);
+  opacity: 1;
+}
+
+.gcal-sync-plus-settings code,
+.gcal-sync-plus-code-block {
+  display: block;
+  margin-top: 0.35rem;
+  padding: 0.35rem 0.5rem;
+  width: fit-content;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.gcal-sync-plus-help {
+  margin: 0.5rem 0 1.25rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+}
+
+.gcal-sync-plus-help summary {
+  cursor: pointer;
+  font-weight: var(--font-medium);
+}
+
+.gcal-sync-plus-help ol {
+  margin: 0.5rem 0 0.25rem;
+  padding-left: 1.5rem;
+}
+
+.gcal-sync-plus-stats {
+  margin-top: 1rem;
+  padding: 0.75rem;
+  white-space: pre-wrap;
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+  background: var(--background-secondary);
+  border-radius: var(--radius-s);
+}
+
+.gcal-sync-plus-modal-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+
+/* Task IDs are not removed from the document; they are only hidden in the editor. */
+.gcal-sync-plus-hidden-task-id {
+  display: none;
+}

@@ -1,0 +1,33 @@
+{
+  "name": "obsidian-gcal-sync-plus",
+  "version": "1.0.0",
+  "description": "Fast, incremental, two-way sync between Obsidian tasks and Google Calendar.",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "npm run typecheck && node esbuild.config.mjs production",
+    "typecheck": "tsc --noEmit --skipLibCheck",
+    "test": "npm run test:core && npm run test:indexer && npm run test:engine",
+    "test:core": "esbuild tests/core.test.ts --bundle --platform=node --format=esm --outfile=tests/core.test.mjs --alias:obsidian=./tests/obsidian-stub.ts && TZ=America/New_York node tests/core.test.mjs",
+    "test:indexer": "esbuild tests/indexer.test.ts --bundle --platform=node --format=esm --outfile=tests/indexer.test.mjs --alias:obsidian=./tests/obsidian-stub.ts && TZ=America/New_York node tests/indexer.test.mjs",
+    "test:engine": "esbuild tests/engine.test.ts --bundle --platform=node --format=esm --outfile=tests/engine.test.mjs --alias:obsidian=./tests/obsidian-stub.ts && TZ=America/New_York node tests/engine.test.mjs"
+  },
+  "keywords": [
+    "obsidian",
+    "google-calendar",
+    "tasks",
+    "sync"
+  ],
+  "author": "zg",
+  "license": "MIT",
+  "devDependencies": {
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.43.13",
+    "@types/node": "^20.11.0",
+    "builtin-modules": "^3.3.0",
+    "esbuild": "^0.20.0",
+    "obsidian": "^1.11.0",
+    "tslib": "^2.6.2",
+    "typescript": "^5.3.3"
+  }
+}
